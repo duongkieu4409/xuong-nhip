@@ -9,7 +9,7 @@ const chu = (k, nhan, goi, them) => ({ k, t: 'dai', nhan, goi, can: true, ...the
 const chon = (k, nhan, ds, mac) => ({ k, t: 'chon', nhan, ds, mac: mac ?? ds[0][0] });
 const giay = (ds, mac) => ({ k: 'giay', t: 'giay', nhan: 'Thời lượng', ds, mac: mac ?? ds[0] });
 const tu = { k: 'tu', t: 'so', nhan: 'Bắt đầu lấy từ giây thứ', mac: 0 };
-const net = chon('net', 'Độ nét', [['', 'Giữ nguyên'], ['1080', 'Làm nét lên Full HD (tốn thêm lượt)']]);
+const net = chon('net', 'Độ nét', [['', 'Giữ nguyên'], ['1080', 'Làm nét, tối đa Full HD (tốn thêm lượt)']]);
 const tiLe = chon('tiLe', 'Khung hình', [['9:16', 'Dọc 9:16'], ['16:9', 'Ngang 16:9'], ['1:1', 'Vuông 1:1']]);
 export const NGON_NGU = [['Vietnamese', 'Tiếng Việt'], ['English', 'English'], ['Japanese', '日本語'], ['Chinese', '中文'], ['Korean', '한국어'], ['Thai', 'ไทย'], ['Indonesian', 'Bahasa Indonesia'], ['Spanish', 'Español']];
 const ngonNgu = chon('ngonNgu', 'Ngôn ngữ lời thoại', NGON_NGU);
@@ -31,7 +31,7 @@ const loiThoai = v => (v.loi || '').trim() && v.loi.trim().toLowerCase() !== 'au
 // ---- Các bước dùng chung ----
 const cat = (v, o) => { o.bao('Đang cắt video mẫu'); return d.catClip(v.clip, v.tu || 0, v.giay); };
 async function hoanThien(r, v, o, tieng) {
-  if (v.net) { o.bao('Đang làm nét'); r = await ai.netVideo({ clip: r, canhNgan: +v.net }, o); }
+  if (v.net) { o.bao('Đang làm nét'); r = await d.vuaKho(await ai.netVideo({ clip: r }, o), +v.net); }
   if (tieng) { o.bao('Đang ghép tiếng gốc'); r = await d.catTieng(tieng, 0, v.giay).then(a => d.datTieng(r, a)).catch(() => r); }
   return r;
 }
@@ -104,17 +104,17 @@ const NGANH = [['Mọi sản phẩm', 'Bright cozy living room'], ['Thời trang
 NGANH.forEach(([t, b], i) => them('ban-' + i, 'Bán hàng: ' + t, 'Nhân vật cầm sản phẩm và nói lời giới thiệu, khớp miệng.', ['ban'], 'video', ['nguoi', 'hop'], oBan, () => 120, (v, o) => banHang(v, o, b), { nguoi: 1 }));
 
 // 5. Tạo video
-them('anh-video', 'Tạo video từ ảnh và mô tả', 'Mô tả chuyển động, lời thoại đặt trong ngoặc kép. AI tự sinh cả tiếng.', ['tao', 'moi'], 'video', ['anh', 'chu'], [anh('anh', 'Ảnh gốc'), chu('lenh', 'Mô tả chuyển động', 'Ví dụ: cô gái quay lại nhìn máy quay và mỉm cười, tóc bay nhẹ'), giay([5, 8, 10]), net], () => 75,
+them('anh-video', 'Tạo video từ ảnh và mô tả', 'Mô tả chuyển động, lời thoại đặt trong ngoặc kép. AI tự sinh cả tiếng.', ['tao', 'moi'], 'video', ['anh', 'chu'], [anh('anh', 'Ảnh gốc'), chu('lenh', 'Mô tả chuyển động', 'Ví dụ: cô gái quay lại nhìn máy quay và mỉm cười, tóc bay nhẹ'), giay([5, 8, 10]), net], () => 150,
   async (v, o) => hoanThien(await ai.anhThanhVideo({ anh: v.anh, lenh: v.lenh, giay: v.giay, tiLe: await d.tiLeAnh(v.anh) }, o), v, o), { nguoi: 1 });
-them('chu-video', 'Tạo video từ mô tả', 'Chỉ cần viết cảnh bạn muốn. Web vẽ khung đầu rồi cho chuyển động.', ['tao'], 'video', ['chu', 'phim'], [chu('lenh', 'Mô tả cảnh', 'Ví dụ: tàu shinkansen chạy qua cánh đồng hoa cải, núi Phú Sĩ phía sau'), tiLe, giay([5, 8, 10]), net], () => 75, async (v, o) => {
+them('chu-video', 'Tạo video từ mô tả', 'Chỉ cần viết cảnh bạn muốn. Web vẽ khung đầu rồi cho chuyển động.', ['tao'], 'video', ['chu', 'phim'], [chu('lenh', 'Mô tả cảnh', 'Ví dụ: tàu shinkansen chạy qua cánh đồng hoa cải, núi Phú Sĩ phía sau'), tiLe, giay([5, 8, 10]), net], () => 150, async (v, o) => {
   o.bao('Đang vẽ khung đầu'); const a = await ai.veAnh({ lenh: v.lenh, tiLe: v.tiLe }, o);
   return hoanThien(await ai.anhThanhVideo({ anh: a, lenh: v.lenh, giay: v.giay, tiLe: v.tiLe }, o), v, o);
 });
 for (const [id, ten, mo, lenh] of [['dau-cuoi', 'Nối ảnh đầu và ảnh cuối', 'AI tạo chuyển động đi từ ảnh thứ nhất sang ảnh thứ hai.', ''], ['bien-dau-cuoi', 'Biến hình từ ảnh đầu sang ảnh cuối', 'Người hoặc vật trong ảnh đầu biến thành ảnh cuối.', 'Smooth magical transformation from the first look into the second look, quick spin transition. ']])
-  them(id, ten, mo, id === 'dau-cuoi' ? ['tao'] : ['tao', 'bienhinh'], 'video', ['anh', 'anh'], [anh('anh', 'Ảnh đầu'), anh('cuoi', 'Ảnh cuối'), chu('lenh', 'Mô tả chuyển động', 'Ví dụ: máy quay lùi ra xa, nhân vật xoay một vòng', { can: false }), giay([3, 5, 8]), net], () => 75,
+  them(id, ten, mo, id === 'dau-cuoi' ? ['tao'] : ['tao', 'bienhinh'], 'video', ['anh', 'anh'], [anh('anh', 'Ảnh đầu'), anh('cuoi', 'Ảnh cuối'), chu('lenh', 'Mô tả chuyển động', 'Ví dụ: máy quay lùi ra xa, nhân vật xoay một vòng', { can: false }), giay([3, 5, 8]), net], () => 150,
     async (v, o) => hoanThien(await ai.anhThanhVideo({ anh: v.anh, anhCuoi: v.cuoi, lenh: lenh + (v.lenh || 'Natural smooth motion between the two frames'), giay: v.giay, tiLe: await d.tiLeAnh(v.anh) }, o), v, o), { nguoi: 1 });
 for (const n of [1, 2, 4, 6]) them('tao-dang-' + n, `Tự tạo dáng từ ${n} ảnh`, `Mỗi ảnh thành một cảnh 5 giây, web tự nối lại thành video ${n * 5} giây.`, ['tao', 'ban'], 'video', ['anh', 'nguoi'],
-  [...Array.from({ length: n }, (_, i) => anh('anh' + i, 'Ảnh ' + (i + 1))), chu('loi', 'Lời thuyết minh', 'Để trống nếu không cần giọng đọc', { can: false }), ngonNgu, giong, mauGiong], () => n * 25 + 35, async (v, o) => {
+  [...Array.from({ length: n }, (_, i) => anh('anh' + i, 'Ảnh ' + (i + 1))), chu('loi', 'Lời thuyết minh', 'Để trống nếu không cần giọng đọc', { can: false }), ngonNgu, giong, mauGiong], () => n * 67, async (v, o) => {
     const ds = []; for (let i = 0; i < n; i++) ds.push(await dongAnh(v['anh' + i], 'The model poses naturally like in a fashion shoot, gentle turn and small steps, looks at the camera, slow cinematic camera move.', 5, { ...o, bao: t => o.bao(`Ảnh ${i + 1}/${n}: ${t}`) }));
     const w = v.loi?.trim() ? await doc(v, v.loi, n * 5, o) : null;
     return d.noiClip(ds, { am: w && await d.catTieng(w, 0, n * 5) });
@@ -134,7 +134,7 @@ const nhep = async (v, a, o) => { o.bao('Đang khớp miệng'); return ai.nhepM
 them('nhep-video', 'Khớp miệng video theo âm thanh mới', 'Thay tiếng cho video người nói, miệng khớp với tiếng mới.', ['noi', 'ban'], 'video', ['phim', 'nhac'], [clip('Video người nói'), tu, am('Âm thanh mới'), giay([5, 10, 15, 20])], v => Math.max(60, 20 + 3 * v.giay), async (v, o) => nhep(v, await d.catTieng(v.am, 0, v.giay), o), { nguoi: 1, quyen: 1 });
 them('nhep-video-chu', 'Đổi lời thoại cho video', 'Viết lời mới, web đọc bằng giọng bạn chọn rồi khớp miệng.', ['noi', 'ban'], 'video', ['phim', 'chu'], [clip('Video người nói'), tu, chu('loi', 'Lời thoại mới', 'Viết lời nhân vật sẽ nói'), ngonNgu, giong, mauGiong, giay([10, 15, 20])], v => Math.max(60, 20 + 3 * v.giay), async (v, o) => nhep(v, await doc(v, v.loi, v.giay, o), o), { nguoi: 1, giongMau: 1 });
 them('mv', 'Làm MV từ video', 'Người trong video hát theo bài hát mới.', ['noi', 'nhac'], 'video', ['phim', 'nhac'], [clip(), tu, am('Bài hát'), giay([10, 15, 20])], v => Math.max(60, 20 + 3 * v.giay), async (v, o) => nhep(v, await d.catTieng(v.am, 0, v.giay), o), { nguoi: 1, quyen: 1 });
-them('clone', 'Nhân bản giọng nói', 'Đọc nội dung bằng giọng trong file mẫu 6 đến 30 giây.', ['am', 'noi'], 'am', ['nhac', 'chu'], [chu('loi', 'Nội dung cần đọc', 'Viết nội dung cần đọc'), am('Giọng mẫu', { k: 'mau' }), ngonNgu], () => 60, (v, o) => ai.giong({ chu: v.loi, mau: v.mau, ngonNgu: v.ngonNgu }, o), { giongMau: 1 });
+them('clone', 'Nhân bản giọng nói', 'Đọc nội dung bằng giọng trong file mẫu 6 đến 30 giây.', ['am', 'noi'], 'am', ['nhac', 'chu'], [chu('loi', 'Nội dung cần đọc', 'Viết nội dung cần đọc'), am('Giọng mẫu', { k: 'mau' }), ngonNgu], () => 90, (v, o) => ai.giong({ chu: v.loi, mau: v.mau, ngonNgu: v.ngonNgu }, o), { giongMau: 1 });
 them('doc-chu', 'Đọc văn bản thành giọng nói', 'Chọn giọng có sẵn, 8 ngôn ngữ.', ['am'], 'am', ['chu', 'noi'], [chu('loi', 'Nội dung cần đọc', 'Viết nội dung cần đọc'), ngonNgu, giong], () => 60, (v, o) => ai.giong({ chu: v.loi, giong: v.giong, ngonNgu: v.ngonNgu }, o));
 them('doi-giong', 'Đổi chất giọng cho video', 'Giữ nguyên hình và lời, chỉ đổi sang chất giọng mẫu.', ['am', 'ban'], 'video', ['phim', 'noi'], [clip('Video gốc'), am('Giọng mẫu')], () => 60, async (v, o) => { o.bao('Đang tách tiếng'); const a = await d.layTieng(v.clip); o.bao('Đang đổi giọng'); return d.datTieng(v.clip, await ai.doiGiong({ am: a, mau: v.am }, o)); }, { giongMau: 1 });
 
@@ -157,7 +157,7 @@ them('net-anh', 'Làm nét ảnh', 'Tăng chi tiết và độ phân giải củ
 them('ve-nhanvat', 'Vẽ nhân vật bằng mô tả', 'Tạo người mẫu AI riêng để dùng cho các công cụ khác.', ['anh', 'moi'], 'anh', ['chu', 'nguoi'], [chu('lenh', 'Mô tả nhân vật', 'Ví dụ: a 28-year-old Vietnamese woman, short hair, beige coat, full body, white studio'), tiLe], () => 60, (v, o) => ai.veAnh({ lenh: v.lenh + ', adult, fully clothed, realistic photo', tiLe: v.tiLe }, o));
 
 // 9. Video khác
-them('net-video', 'Làm nét video', 'Tăng độ phân giải lên Full HD hoặc 2K.', ['net', 'tao'], 'video', ['phim', 'net'], [clip('Video cần làm nét'), chon('canh', 'Độ phân giải', [['1080', 'Full HD'], ['1440', '2K']])], () => 60, (v, o) => ai.netVideo({ clip: v.clip, canhNgan: +v.canh }, o));
+them('net-video', 'Làm nét video', 'Tăng độ phân giải gấp đôi, tối đa Full HD hoặc 2K.', ['net', 'tao'], 'video', ['phim', 'net'], [clip('Video cần làm nét'), chon('canh', 'Độ phân giải', [['1080', 'Full HD'], ['1440', '2K']])], () => 60, async (v, o) => d.vuaKho(await ai.netVideo({ clip: v.clip }, o), +v.canh));
 them('nen-video', 'Đổi nền video', 'Giữ người và sản phẩm, thay phông nền bằng ảnh của bạn.', ['tao', 'ban'], 'video', ['phim', 'anh'], [anh('nen', 'Nền mới'), clip('Video gốc'), tu, giay([5, 10])], () => 60, async (v, o) => { const c = await cat(v, o); o.bao('Đang tách nền'); return ai.doiNenVideo({ clip: c, nen: v.nen }, o); }, { quyen: 1 });
 them('ghep-doan', 'Nối nhiều đoạn video', 'Nối các đoạn đã làm ở nhiều ngày thành một video dài. Chạy trên máy bạn, không tốn lượt.', ['tao'], 'video', ['phim', 'phim'], [...[1, 2, 3, 4].map(i => ({ k: 'c' + i, t: 'clip', nhan: 'Đoạn ' + i, can: i < 3 })), { k: 'am', t: 'am', nhan: 'Nhạc nền chung (không có thì video không tiếng)' }, tiLe], () => 0, async (v, o) => {
   const ds = [v.c1, v.c2, v.c3, v.c4].filter(Boolean); o.bao('Đang nối'); let t = 0; for (const c of ds) t += (await d.doDai(c)).giay;

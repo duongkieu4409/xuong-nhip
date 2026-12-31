@@ -91,7 +91,7 @@ export function luotNhanh(giay) {
   const n = Math.round(giay * 30), t = 2 + 0.12 * n + Math.ceil((n - 1) / 76) * 16;
   return Math.ceil((t * 1.25 + 10) / 5) * 5 * 2;
 }
-export function luotNoi(giay) { return Math.ceil(1.5 * (14 + 0.15 * 0.459 * giay * 24)); }
+export function luotNoi(giay) { return 2 * Math.ceil(1.5 * (14 + 0.15 * 0.459 * giay * 24)); } // máy xlarge tính gấp đôi
 
 const sangChu = b => new Promise((ok, loi) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = loi; r.readAsDataURL(b); });
 
@@ -185,7 +185,7 @@ export const ai = {
       () => ai.suaAnh({ anh: [anh], lenh: 'Upscale this picture to 4K resolution, keep everything identical', kieu: 'Upscaler' }, o),
     ], o);
   },
-  async netVideo({ clip, canhNgan = 1080 }, o) { return taiVe((await goi('naicoi/relayvsr-x2-video-upscaler', '/upscale', { video: f(clip), target_short_edge: canhNgan, seed: null }, o))[0]); },
+  async netVideo({ clip }, o) { return taiVe((await goi('naicoi/relayvsr-x2-video-upscaler', '/upscale', { video: f(clip), target_short_edge: null, seed: null }, o))[0]); },
   async doiNenVideo({ clip, nen }, o) {
     const d = await goi('innova-ai/video-background-removal', '/fn', { vid: video(clip), bg_type: 'Image', bg_image: f(nen), bg_video: null, color: '#00FF00', fps: 0, video_handling: 'slow_down', fast_mode: true, max_workers: 10 }, o);
     return taiVe(d[1]);

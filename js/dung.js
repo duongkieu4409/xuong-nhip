@@ -61,6 +61,12 @@ export async function datTieng(v, am) {
   const n = 'v' + so++, a = 'a' + so++, { giay } = await doDai(am);
   return chay([[n, v], [a, am]], ['-stream_loop', '-1', '-i', n, '-i', a, '-map', '0:v:0', '-map', '1:a:0', '-t', giay.toFixed(2), ...X264, '-c:a', 'aac'], 'ra' + so++ + '.mp4', 'video/mp4');
 }
+// AI làm nét luôn trả gấp đôi, nên thu về đúng cỡ người dùng chọn
+export async function vuaKho(b, canh) {
+  const { w, h } = await doDai(b); if (Math.min(w, h) <= canh) return b;
+  const n = 'v' + so++;
+  return chay([[n, b]], ['-i', n, '-vf', w > h ? `scale=-2:${canh}` : `scale=${canh}:-2`, ...X264, '-c:a', 'copy'], n + '.mp4', 'video/mp4');
+}
 export const imLang = giay => chay([], ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-t', String(giay)], 'im' + so++ + '.wav', 'audio/wav');
 
 export async function chuanAnh(b, max = 1280) {
