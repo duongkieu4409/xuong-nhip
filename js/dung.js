@@ -135,3 +135,17 @@ export async function videoChu({ tieuDe, bai, kenh, mau, anh = [], am }) {
   file.push([g0 + '.txt', ds.join('\n') + `\nfile '${file.at(-1)[0]}'\n`], [g0 + 'a', am]);
   return chay(file, ['-f', 'concat', '-safe', '0', '-i', g0 + '.txt', '-i', g0 + 'a', '-vf', 'fps=15', '-t', giay.toFixed(2), ...X264, '-c:a', 'aac'], g0 + '.mp4', 'video/mp4');
 }
+
+// Một cảnh quảng cáo: clip hoặc ảnh phóng dần, kèm chữ ở dưới
+export async function canhPhim({ anh, clip, giay, chu = '', lui = false }) {
+  const W = 720, H = 1280, c = document.createElement('canvas'), x = c.getContext('2d'), k = so++; c.width = W; c.height = H;
+  if (chu) {
+    await document.fonts.ready; x.font = '800 50px "Be Vietnam Pro", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'top'; x.lineJoin = 'round';
+    const dong = []; let d = ''; for (const t of chu.split(' ')) { if (d && x.measureText(d + ' ' + t).width > W - 110) { dong.push(d); d = t; } else d = d ? d + ' ' + t : t; } dong.push(d);
+    let y = H - 250 - dong.length * 64; for (const t of dong) { x.lineWidth = 12; x.strokeStyle = '#120c25'; x.strokeText(t, W / 2, y); x.fillStyle = '#fff'; x.fillText(t, W / 2, y); y += 64; }
+  }
+  const n = Math.max(1, Math.round(giay * 25)), vao = clip ? ['-stream_loop', '-1', '-i', 'h' + k] : ['-i', 'h' + k];
+  const hinh = clip ? `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},fps=25[b]` : `[0:v]scale=864:1536:force_original_aspect_ratio=increase,crop=864:1536,zoompan=z='${lui ? `1.12-0.12*on/${n}` : `1+0.12*on/${n}`}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${n}:s=${W}x${H}:fps=25[b]`;
+  return chay([['h' + k, clip || anh], [`c${k}.png`, await raBlob(c)]], [...vao, '-i', `c${k}.png`, '-filter_complex', hinh + ';[b][1:v]overlay,setsar=1[v]', '-map', '[v]', '-t', (n / 25).toFixed(2), ...X264, '-an'], `canh${k}.mp4`, 'video/mp4');
+}
+export const tatTieng = async v => { const n = 't' + so++; return chay([[n, v]], ['-i', n, '-c:v', 'copy', '-an'], n + '.mp4', 'video/mp4'); };

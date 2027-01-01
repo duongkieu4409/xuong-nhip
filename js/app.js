@@ -2,6 +2,7 @@ import { CONG_CU, NHOM, tim } from './congcu.js';
 import { datKhoa, dichLoi } from './ai.js';
 import { chuanAnh, doDai } from './dung.js';
 import * as kho from './kho.js';
+import { taoXuong } from './xuong.js';
 
 const $ = (s, g = document) => g.querySelector(s), chinh = $('#chinh'), oViec = $('#viec');
 const an = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -33,7 +34,7 @@ const the = t => `<a class="the" href="#/tao/${t.id}"><h3>${an(t.ten)}</h3>${ban
 let loc = 'tat', tu = '';
 const khongDau = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 function trangChu() {
-  chinh.innerHTML = `<h1 class="an">Xưởng Nhịp</h1>
+  chinh.innerHTML = `<h1>Công cụ khác</h1>
   ${khoa ? '' : `<p class="nhac">Bạn đang dùng thử với 2 phút máy AI mỗi ngày. <a href="#/cai-dat">Thêm khoá miễn phí</a> để có 5 phút.</p>`}
   <div class="tim"><label class="an" for="tim">Tìm công cụ</label><input id="tim" type="search" placeholder="Tìm công cụ, ví dụ: nhảy, giày, remix" value="${an(tu)}"></div>
   <div class="loc" role="group" aria-label="Lọc theo nhóm">${NHOM.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === loc}">${t}</button>`).join('')}</div><div id="ds"></div>`;
@@ -64,7 +65,7 @@ function oNhap(f) {
 function trangTao(id) {
   const t = tim(id); if (!t) return khongThay();
   const cam = [t.nguoi && 'Người trong ảnh và video đã đồng ý, hoặc là nhân vật AI.', t.nguoiLon && 'Tất cả người trong ảnh và video đều từ 18 tuổi.', t.quyen && 'Tôi có quyền dùng video, nhạc này.', t.giongMau && 'Giọng mẫu (nếu có) là của tôi hoặc chủ giọng đã đồng ý.'].filter(Boolean);
-  chinh.innerHTML = `<article class="tao"><a class="lui" href="#/">Tất cả công cụ</a><h1>${an(t.ten)}</h1>${banner(t)}<p class="mo">${an(t.mo)}</p>
+  chinh.innerHTML = `<article class="tao"><a class="lui" href="#/cong-cu">Tất cả công cụ</a><h1>${an(t.ten)}</h1>${banner(t)}<p class="mo">${an(t.mo)}</p>
   <form novalidate>${t.o.map(oNhap).join('')}
   ${cam.length ? `<label class="cam"><input type="checkbox" name="_cam"><span>${cam.join(' ')}</span></label><p class="loi" id="loi-cam" role="alert"></p>` : ''}
   <p class="luot" id="luot"></p>
@@ -105,27 +106,36 @@ function trangTao(id) {
 
 // ---- Chạy việc ----
 let viec = null;
-async function lam(t, v) {
+// Chạy một việc AI: hiện thanh tiến trình, lưu Lịch sử, báo lỗi. fn trả về file, hoặc null nếu không cần lưu.
+async function chay({ ten, cong, ra, link }, fn, khiBao) {
+  if (viec) return { loi: Object.assign(new Error('Đang có một việc chạy. Đợi xong hoặc bấm Dừng ở thanh dưới.'), { loai: 'ban' }) };
   const dung = new AbortController(), bd = Date.now(); let chu = 'Bắt đầu', khoaMan;
-  viec = { t }; try { khoaMan = await navigator.wakeLock?.request('screen'); } catch {}
-  const ve = () => { oViec.hidden = false; oViec.innerHTML = `<div><b>${an(t.ten)}</b><span>${an(chu)}, đã ${Math.round((Date.now() - bd) / 1000)} giây. Giữ trang này mở.</span></div><button class="nut phu">Dừng</button>`; $('button', oViec).onclick = () => { dung.abort(); chu = 'Đang dừng'; }; };
+  viec = { ten }; navigator.wakeLock?.request('screen').then(k => { viec ? khoaMan = k : k.release(); }).catch(() => {});
+  const ve = () => { oViec.hidden = false; oViec.innerHTML = `<div><b>${an(ten)}</b><span>${an(chu)}, đã ${Math.round((Date.now() - bd) / 1000)} giây. Giữ trang này mở.</span></div><button class="nut phu">Dừng</button>`; $('button', oViec).onclick = () => { dung.abort(); chu = 'Đang dừng'; }; };
+  // Đang đứng ở chính trang đó thì kết quả đã hiện sẵn, không che bằng thông báo
+  const oDay = () => location.hash === link, baoXong = () => oDay() ? setTimeout(() => { if (!viec) oViec.hidden = true; }, 0) : thongBao('Xong: ' + ten, link);
   oViec.setAttribute('aria-live', 'off'); const nhip = setInterval(ve, 1000); ve();
-  const nut = document.querySelectorAll('.bam button'); nut.forEach(b => b.disabled = true);
-  const oKq = () => location.hash === '#/tao/' + t.id ? $('#kq') : null; if (oKq()) oKq().innerHTML = '';
   try {
-    let b = await t.chay(v, { bao: s => { chu = s; }, tinHieu: dung.signal });
+    let b = await fn({ bao: s => { chu = s; khiBao?.(s); }, tinHieu: dung.signal });
     if (dung.signal.aborted) throw Object.assign(new Error('Đã dừng'), { loai: 'dung' });
-    b = new Blob([b], { type: { video: 'video/mp4', am: 'audio/wav', anh: b.type.startsWith('image/') ? b.type : 'image/png' }[t.ra] });
-    if (t.ra === 'am' && b.size > 3) { const h = new Uint8Array(await b.slice(0, 4).arrayBuffer()); if (h[0] !== 0x52) b = new Blob([b], { type: 'audio/mpeg' }); }
-    const m = { id: Date.now(), cong: t.id, ten: t.ten, ra: t.ra, blob: b, giay: Math.round((Date.now() - bd) / 1000) };
-    let luuDuoc = true; try { await kho.luu(m); } catch { luuDuoc = false; }
-    if (oKq()) { oKq().innerHTML = `<h2>Kết quả</h2>${ketQua(m)}<p class="mo">${luuDuoc ? 'Đã lưu vào Lịch sử trên máy này.' : 'Không lưu được vào Lịch sử, hãy tải về ngay.'}</p>`; oKq().scrollIntoView({ behavior: 'smooth' }); }
-    thongBao('Xong: ' + t.ten, '#/lich-su');
+    if (!b) { baoXong(); return {}; }
+    b = new Blob([b], { type: { video: 'video/mp4', am: 'audio/wav', anh: b.type.startsWith('image/') ? b.type : 'image/png' }[ra] });
+    if (ra === 'am' && b.size > 3) { const h = new Uint8Array(await b.slice(0, 4).arrayBuffer()); if (h[0] !== 0x52) b = new Blob([b], { type: 'audio/mpeg' }); }
+    const m = { id: Date.now(), cong, ten, ra, blob: b, giay: Math.round((Date.now() - bd) / 1000) };
+    let luu = true; try { await kho.luu(m); } catch { luu = false; }
+    baoXong(); return { m, luu };
   } catch (e) {
     const l = e.loai ? e : dichLoi(e); console.error(e);
-    if (oKq()) { oKq().innerHTML = `<p class="bao-loi" role="alert">${an(l.message)}${['het-luot', 'khoa'].includes(l.loai) ? ' <a href="#/cai-dat">Mở Cài đặt</a>' : ''}</p>`; oKq().scrollIntoView({ block: 'center' }); }
-    thongBao(l.loai === 'dung' ? l.message : 'Chưa tạo được: ' + l.message.slice(0, 120));
-  } finally { clearInterval(nhip); viec = null; khoaMan?.release().catch(() => {}); nut.forEach(b => b.disabled = false); }
+    if (oDay()) setTimeout(() => { if (!viec) oViec.hidden = true; }, 0); else thongBao(l.loai === 'dung' ? l.message : 'Chưa tạo được: ' + l.message.slice(0, 120)); return { loi: l };
+  } finally { clearInterval(nhip); viec = null; khoaMan?.release().catch(() => {}); }
+}
+async function lam(t, v) {
+  const oKq = () => location.hash === '#/tao/' + t.id ? $('#kq') : null, nut = document.querySelectorAll('.bam button');
+  nut.forEach(b => b.disabled = true); if (oKq()) oKq().innerHTML = '';
+  const { m, luu, loi: l } = await chay({ ten: t.ten, cong: t.id, ra: t.ra, link: '#/lich-su' }, o => t.chay(v, o));
+  nut.forEach(b => b.disabled = false); if (!oKq()) return;
+  if (l) { oKq().innerHTML = `<p class="bao-loi" role="alert">${an(l.message)}${['het-luot', 'khoa'].includes(l.loai) ? ' <a href="#/cai-dat">Mở Cài đặt</a>' : ''}</p>`; oKq().scrollIntoView({ block: 'center' }); }
+  else { oKq().innerHTML = `<h2>Kết quả</h2>${ketQua(m)}<p class="mo">${luu ? 'Đã lưu vào Lịch sử trên máy này.' : 'Không lưu được vào Lịch sử, hãy tải về ngay.'}</p>`; oKq().scrollIntoView({ behavior: 'smooth' }); }
 }
 function thongBao(s, link) {
   setTimeout(() => { oViec.setAttribute('aria-live', 'polite'); oViec.hidden = false; oViec.innerHTML = `<div><b>${an(s)}</b></div>${link ? `<a class="nut phu" href="${link}">Xem</a>` : ''}<button class="nut phu">Đóng</button>`; $('button', oViec).onclick = () => { oViec.hidden = true; }; }, 0);
@@ -140,7 +150,7 @@ async function lichSu() {
   chinh.innerHTML = '<h1>Lịch sử</h1><p class="mo">Kết quả chỉ lưu trong trình duyệt này. Tải về những file bạn muốn giữ.</p><div id="ls" class="luoi ba"></div>';
   let ds; try { ds = await kho.tatCa(); } catch { $('#ls').innerHTML = '<p class="trong">Trình duyệt không cho lưu dữ liệu. Tắt chế độ ẩn danh rồi thử lại.</p>'; return; }
   if (!$('#ls')) return;
-  $('#ls').innerHTML = ds.length ? ds.map(m => `<div class="muc" data-id="${m.id}"><h3>${an(m.ten)}</h3><p>${new Date(m.id).toLocaleString('vi-VN')}, làm trong ${m.giay} giây</p>${ketQua(m)}<button class="xoa">Xoá</button></div>`).join('') : '<p class="trong">Chưa có gì. <a href="#/tao/copy-anh">Làm video đầu tiên</a></p>';
+  $('#ls').innerHTML = ds.length ? ds.map(m => `<div class="muc" data-id="${m.id}"><h3>${an(m.ten)}</h3><p>${new Date(m.id).toLocaleString('vi-VN')}, làm trong ${m.giay} giây</p>${ketQua(m)}<button class="xoa">Xoá</button></div>`).join('') : '<p class="trong">Chưa có gì. <a href="#/">Làm video đầu tiên</a></p>';
   $('#ls').onclick = async e => { if (!e.target.matches('.xoa')) return; const b = e.target; if (!b.dataset.chac) { b.dataset.chac = 1; b.textContent = 'Bấm lần nữa để xoá hẳn'; return; } await kho.xoa(+b.closest('.muc').dataset.id); lichSu(); };
 }
 
@@ -159,13 +169,17 @@ function caiDat() {
   };
   if ($('#bo')) $('#bo').onclick = () => { khoa = ''; nho.ghi('khoa-hf', ''); datKhoa(''); caiDat(); };
 }
-const khongThay = () => { chinh.innerHTML = '<h1>Không có trang này</h1><p><a href="#/">Về danh sách công cụ</a></p>'; };
+const khongThay = () => { chinh.innerHTML = '<h1>Không có trang này</h1><p><a href="#/">Về trang đầu</a></p>'; };
 
-function dan() {
+const xuong = taoXuong({ chinh, $, an, chay, tran, coKhoa: () => !!khoa });
+async function dan() {
   const [, a = '', b] = location.hash.split('/'); link.splice(0).forEach(u => URL.revokeObjectURL(u));
-  for (const x of document.querySelectorAll('nav a')) x.dataset.t === (a === 'tao' ? '' : a) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
-  ({ '': trangChu, tao: () => trangTao(b), 'lich-su': lichSu, 'cai-dat': caiDat }[a] || khongThay)();
-  document.title = ($('h1')?.textContent || 'Xưởng Nhịp') + (a ? ' | Xưởng Nhịp' : ': làm video AI miễn phí'); scrollTo(0, 0);
+  const muc = { tao: 'cong-cu', lam: '' }[a] ?? a;
+  for (const x of document.querySelectorAll('header nav a')) x.dataset.t === muc ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
+  scrollTo(0, 0);
+  const r = ({ '': xuong.dau, lam: () => xuong.lam(b), kho: () => xuong.kho(b || 'mau'), 'cong-cu': trangChu, tao: () => trangTao(b), 'lich-su': lichSu, 'cai-dat': caiDat }[a] || khongThay)();
+  if (['lam', 'kho'].includes(a) && await r === false) khongThay();
+  document.title = ($('h1')?.textContent || 'Xưởng Nhịp') + (a ? ' | Xưởng Nhịp' : ': làm video AI miễn phí');
 }
 addEventListener('hashchange', dan); addEventListener('beforeunload', e => { if (viec) e.preventDefault(); });
 dan();
